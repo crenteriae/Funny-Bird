@@ -26,7 +26,7 @@ pub const GWL_EXSTYLE: c_int = -20;
 // https://learn.microsoft.com/en-us/windows/win32/winmsg/extended-window-styles
 pub const WS_EX_TOOLWINDOW: isize = 0x00000080;
 pub const WS_EX_APPWINDOW: isize = 0x00040000;
-pub const WS_EX_NOACTIVATE: isize = 0x08000000;
+// pub const WS_EX_NOACTIVATE: isize = 0x08000000; // prevents focus and thus keyboard events
 
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos
 pub const SWP_NOMOVE: u32 = 0x0002;
@@ -57,7 +57,7 @@ extern fn GetMonitorInfoW(hMonitor: *anyopaque, lpmi: *MONITORINFO) c_int;
 pub fn hideFromTaskbar(hwnd: *anyopaque) void {
     if (builtin.os.tag != .windows) return;
     const style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-    const new = (style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW;
+    const new = (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
     _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new);
     _ = SetWindowPos(
         hwnd,
