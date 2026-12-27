@@ -5,6 +5,7 @@ const funny_bird = @import("funny_bird");
 const raylib = @import("raylib");
 const monitor = @import("monitor.zig");
 const cursor = @import("cursor.zig");
+const platform = @import("platform.zig");
 
 const w = 96;
 const h = 96;
@@ -12,8 +13,8 @@ const name = "Funny Bird";
 const target_fps = 60.0;
 
 pub fn main(init: std.process.Init) !void {
-    raylibInit();
-    defer raylib.closeWindow();
+    platform.initWindow(w, h, name);
+    defer platform.deinit();
     defer cursor.deinit();
 
     const sheet_bytes = @embedFile("assets/spritesheet_house finch.png");
@@ -80,15 +81,6 @@ fn tick(
         const sleep_ns: u64 = @intFromFloat((target - elapsed) * std.time.ns_per_s);
         std.Io.sleep(init.io, .{ .nanoseconds = sleep_ns }, .awake) catch {};
     }
-}
-
-fn raylibInit() void {
-    raylib.setConfigFlags(.{
-        .window_transparent = true,
-        .window_undecorated = true,
-        .window_topmost = true,
-    });
-    raylib.initWindow(w, h, name);
 }
 
 fn buildInput(dt: f32) funny_bird.bird.Input {

@@ -6,6 +6,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const raylib = @import("raylib");
 const funny_bird = @import("funny_bird");
+const win32 = @import("os/win32.zig");
 const Vec2 = funny_bird.bird.Vec2;
 
 const x11 = struct {
@@ -61,26 +62,13 @@ const x11 = struct {
     }
 };
 
-const win32 = struct {
-    // long is 32-bit on Windows
-    const POINT = extern struct {
-        x: c_long,
-        y: c_long,
-    };
-
-    extern fn GetCursorPos(lpPoint: *POINT) c_int;
-
-    fn globalMousePosition() Vec2 {
-        var p: POINT = .{ .x = 0, .y = 0 };
-        _ = GetCursorPos(&p);
-        return .{ .x = @floatFromInt(p.x), .y = @floatFromInt(p.y) };
-    }
-};
-
 pub fn globalMousePosition() Vec2 {
     switch (builtin.os.tag) {
         .linux => return x11.globalMousePosition(),
-        .windows => return win32.globalMousePosition(),
+        .windows => {
+            const p = win32.getCursorPos();
+            return .{ .x = @floatFromInt(p.x), .y = @floatFromInt(p.y) };
+        },
         else => return fallback(),
     }
 }

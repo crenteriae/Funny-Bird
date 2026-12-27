@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const raylib = @import("raylib");
 const funny_bird = @import("funny_bird");
+const win32 = @import("os/win32.zig");
 
 const Rect = funny_bird.bird.Rect;
 const Vec2 = funny_bird.bird.Vec2;
@@ -18,6 +19,16 @@ pub const Monitor = struct {
 
     pub fn boundsOf(index: i32) Rect {
         const p = raylib.getMonitorPosition(index);
+        if (builtin.os.tag == .windows) {
+            if (win32.workAreaForPoint(p.x, p.y)) |wa| {
+                return .{
+                    .x = @floatFromInt(wa.left),
+                    .y = @floatFromInt(wa.top),
+                    .w = @floatFromInt(wa.right - wa.left),
+                    .h = @floatFromInt(wa.bottom - wa.top),
+                };
+            }
+        }
         return .{
             .x = p.x,
             .y = p.y,
@@ -67,7 +78,8 @@ pub const Monitor = struct {
             if (focused != .bool or name != .string or !focused.bool) continue;
 
             var idx: i32 = 0;
-            while (idx < raylib.getMonitorCount()) : (idx += 1) {
+            const count = raylib.getMonitorCount();
+            while (idx < count) : (idx += 1) {
                 if (std.mem.eql(u8, name.string, raylib.getMonitorName(idx))) {
                     return .{ .index = idx, .bounds = boundsOf(idx) };
                 }
