@@ -84,7 +84,7 @@ fn dragged(s: Snapshot, input: Input, world: World) Result {
         }
         r.pos = next;
     } else if (input.mouse_released) {
-        if (s.pos.y < world.ground_y) {
+        if (s.pos.y < world.groundFor(s.pos)) {
             r.transition = .falling;
         } else if (!r.drag_moved) {
             r.transition = .sitting;
@@ -100,8 +100,9 @@ fn falling(s: Snapshot, input: Input, world: World) Result {
     r.vel.y += cfg.gravity * input.dt;
     r.pos.y += r.vel.y * input.dt;
 
-    if (r.pos.y >= world.ground_y) {
-        r.pos.y = world.ground_y;
+    const ground = world.groundFor(r.pos);
+    if (r.pos.y >= ground) {
+        r.pos.y = ground;
         r.vel.y = 0;
         r.transition = .idle;
     }
@@ -114,15 +115,18 @@ fn moveAndBounce(s: Snapshot, input: Input, world: World, bounce_speed: f32, nex
     r.pos.x += s.vel.x * input.dt;
     r.timer -= input.dt;
 
+    const outer = world.outerBounds();
     // bounce from wall
-    if (r.pos.x <= world.bounds.x) {
+    if (r.pos.x <= outer.x) {
         r.facing = .right;
         r.vel.x = bounce_speed;
-    } else if (r.pos.x + world.window_w >= world.rightEdge()) {
+    } else if (r.pos.x + world.window_w >= outer.right()) {
         r.facing = .left;
         r.vel.x = -bounce_speed;
     }
 
-    if (r.timer <= 0) r.transition = next_state;
+    if (r.pos.y < world.groundFor(r.pos) and next_state != .falling) { // we've walked off a ledge
+        r.transition = .falling;
+    } else if (r.timer <= 0) r.transition = next_state;
     return r;
 }

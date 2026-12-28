@@ -111,8 +111,11 @@ pub const Bird = struct {
     }
 
     fn clampToWorld(self: *Bird, world: World) void {
-        const right = world.rightEdge() - world.window_w;
-        self.pos.x = std.math.clamp(self.pos.x, world.bounds.x, right);
-        self.pos.y = std.math.clamp(self.pos.y, world.bounds.y, world.ground_y);
+        const outer = world.outerBounds();
+        const right = outer.right() - world.window_w;
+        self.pos.x = std.math.clamp(self.pos.x, outer.x, right);
+
+        const mon = world.monitors[world.monitorAt(self.pos)];
+        self.pos.y = std.math.clamp(self.pos.y, mon.y, mon.bottom() - world.window_h);
     }
 };

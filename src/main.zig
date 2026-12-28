@@ -31,12 +31,22 @@ pub fn main(init: std.process.Init) !void {
     });
     defer mask.deinit();
     var mask_key: ?u64 = null; // see applyInputMaskOnChange
-    const ts = std.Io.Clock.now(.awake, init.io);
-    const seed: u64 = @intCast(std.Io.Timestamp.toMilliseconds(ts));
 
-    const mon = monitor.Monitor.hyprlandFocused(init) orelse monitor.Monitor.current();
-    var bird = funny_bird.bird.Bird.init(mon.bottomCenter(@as(f32, w), @as(f32, h)), seed);
-    const world = mon.world(@as(f32, w), @as(f32, h));
+    const monitors = try monitor.list(init.gpa);
+    defer init.gpa.free(monitors);
+
+    const ts = std.Io.Clock.now(.awake, init.io);
+    const randSeed: u64 = @intCast(std.Io.Timestamp.toMilliseconds(ts));
+    var bird = funny_bird.bird.Bird.init(
+        monitor.startPosition(init, monitors, @as(f32, w), @as(f32, h)),
+        randSeed,
+    );
+
+    const world = funny_bird.bird.World{
+        .monitors = monitors,
+        .window_w = @as(f32, w),
+        .window_h = @as(f32, h),
+    };
     var last_time = raylib.getTime();
     const window_rect = raylib.Rectangle.init(0, 0, w, h);
 
