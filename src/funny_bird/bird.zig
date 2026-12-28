@@ -26,9 +26,13 @@ pub const Bird = struct {
 
     rng: std.Random.DefaultPrng,
 
-    pub fn init(start: Vec2, seed: u64) Bird {
+    pub fn init(world: World, monitor_index: usize, seed: u64) Bird {
+        const mon = world.monitors[monitor_index];
         var b = Bird{
-            .pos = start,
+            .pos = .{
+                .x = mon.x + (mon.w - world.window_w) / 2.0,
+                .y = mon.bottom() - world.window_h,
+            },
             .anim = undefined,
             .rng = std.Random.DefaultPrng.init(seed),
         };

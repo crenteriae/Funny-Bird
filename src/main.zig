@@ -12,7 +12,7 @@ const name = "Funny Bird";
 const target_fps = 60.0;
 
 pub fn main(init: std.process.Init) !void {
-    try platform.init(w, h, name);
+    try platform.init(init, w, h, name);
     defer platform.deinit();
 
     const sheet_bytes = @embedFile("assets/spritesheet_house finch.png");
@@ -32,21 +32,19 @@ pub fn main(init: std.process.Init) !void {
     defer mask.deinit();
     var mask_key: ?u64 = null; // see applyInputMaskOnChange
 
-    const monitors = try monitor.list(init.gpa);
+    const monitors = try monitor.init(init.gpa, init);
     defer init.gpa.free(monitors);
-
-    const ts = std.Io.Clock.now(.awake, init.io);
-    const randSeed: u64 = @intCast(std.Io.Timestamp.toMilliseconds(ts));
-    var bird = funny_bird.bird.Bird.init(
-        monitor.startPosition(init, monitors, @as(f32, w), @as(f32, h)),
-        randSeed,
-    );
 
     const world = funny_bird.bird.World{
         .monitors = monitors,
         .window_w = @as(f32, w),
         .window_h = @as(f32, h),
     };
+
+    const ts = std.Io.Clock.now(.awake, init.io);
+    const randSeed: u64 = @intCast(std.Io.Timestamp.toMilliseconds(ts));
+    var bird = funny_bird.bird.Bird.init(world, monitor.currentIndex(monitors), randSeed);
+    raylib.setWindowPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
     var last_time = raylib.getTime();
     const window_rect = raylib.Rectangle.init(0, 0, w, h);
 

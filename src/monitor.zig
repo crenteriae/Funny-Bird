@@ -1,106 +1,70 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const raylib = @import("raylib");
 const funny_bird = @import("funny_bird");
-const win32 = @import("os/win32.zig");
+const platform = @import("platform.zig");
 
 const Rect = funny_bird.bird.Rect;
 const Vec2 = funny_bird.bird.Vec2;
 
-/// Returns global (virtual desktop) coordinates of every monitor
-pub fn list(alloc: std.mem.Allocator) ![]Rect {
+pub fn init(
+    allocator: std.mem.Allocator,
+    process_init: std.process.Init,
+) ![]Rect {
+    var monitors = try list(allocator);
+    errdefer allocator.free(monitors);
+
+    // we restrict XWayland to a single monitor
+    // it is impossible to do multi-monitor setups in pure XWayland
+    // this limitation may be removed later on by adding full pure Wayland support
+    if (platform.isXWayland()) {
+        var home = currentIndex(monitors);
+        const initial_origin = monitors[home].center();
+        if (platform.showWindowAndReadNativeGeometry(process_init, monitors, initial_origin)) |native_origin| {
+            home = indexAt(monitors, native_origin) orelse nearestIndex(monitors, native_origin);
+        }
+        monitors[0] = monitors[home];
+        monitors = try allocator.realloc(monitors, 1);
+    }
+
+    return monitors;
+}
+
+/// Returns global (virtual desktop) coordinates of every monitor.
+fn list(alloc: std.mem.Allocator) ![]Rect {
     const count = raylib.getMonitorCount();
+    if (count <= 0) return error.NoMonitors;
     const rects = try alloc.alloc(Rect, @intCast(count));
     errdefer alloc.free(rects);
     var i: i32 = 0;
-    while (i < count) : (i += 1) rects[@intCast(i)] = boundsOf(i);
+    while (i < count) : (i += 1) rects[@intCast(i)] = platform.monitorBounds(i);
     return rects;
 }
 
-pub fn startPosition(init: std.process.Init, rects: []const Rect, window_w: f32, window_h: f32) Vec2 {
-    const focused = hyprFocusedIndex(init) orelse raylib.getCurrentMonitor();
-    return bottomCenter(rects[@intCast(focused)], window_w, window_h);
-}
-
-pub fn boundsOf(index: i32) Rect {
-    const p = raylib.getMonitorPosition(index);
-    if (builtin.os.tag == .windows) {
-        if (win32.workAreaForPoint(p.x, p.y)) |wa| {
-            return .{
-                .x = @floatFromInt(wa.left),
-                .y = @floatFromInt(wa.top),
-                .w = @floatFromInt(wa.right - wa.left),
-                .h = @floatFromInt(wa.bottom - wa.top),
-            };
-        }
-    }
-    return .{
-        .x = p.x,
-        .y = p.y,
-        .w = @floatFromInt(raylib.getMonitorWidth(index)),
-        .h = @floatFromInt(raylib.getMonitorHeight(index)),
-    };
-}
-
-// xwayland environments have no way to reliably determine what monitor their window is on
-// as application requests to the X server may later be relocated by the compositor
-// and the compositor offers no way for the client to query its final state
-//
-// as such, here's a crappy workaround for hyprland via socket discovery
-// so I personally don't have to worry about it
-fn hyprFocusedIndex(init: std.process.Init) ?i32 {
-    if (builtin.os.tag != .linux) return null;
-    const is_xwayland = init.environ_map.get("WAYLAND_DISPLAY") != null and init.environ_map.get("DISPLAY") != null;
-    if (!is_xwayland) return null;
-
-    var arena = std.heap.ArenaAllocator.init(init.gpa);
-    defer arena.deinit();
-    const alloc = arena.allocator();
-
-    const monitors = hyprJson(init, alloc, "j/monitors") orelse return null;
-    if (monitors != .array) return null;
-
-    for (monitors.array.items) |mon| {
-        if (mon != .object) continue;
-        const focused = mon.object.get("focused") orelse continue;
-        const name = mon.object.get("name") orelse continue;
-        if (focused != .bool or name != .string or !focused.bool) continue;
-
-        var idx: i32 = 0;
-        const count = raylib.getMonitorCount();
-        while (idx < count) : (idx += 1) {
-            if (std.mem.eql(u8, name.string, raylib.getMonitorName(idx))) {
-                return idx;
-            }
-        }
-        return null;
+fn indexAt(rects: []const Rect, p: Vec2) ?usize {
+    for (rects, 0..) |rect, index| {
+        if (rect.contains(p)) return index;
     }
     return null;
 }
 
-fn hyprJson(init: std.process.Init, alloc: std.mem.Allocator, request: []const u8) ?std.json.Value {
-    const runtime = init.environ_map.get("XDG_RUNTIME_DIR") orelse return null;
-    const sig = init.environ_map.get("HYPRLAND_INSTANCE_SIGNATURE") orelse return null;
-    const path = std.fmt.allocPrint(alloc, "{s}/hypr/{s}/.socket.sock", .{ runtime, sig }) catch return null;
+fn nearestIndex(rects: []const Rect, p: Vec2) usize {
+    var best: usize = 0;
+    var best_d: f32 = std.math.floatMax(f32);
 
-    const address = std.Io.net.UnixAddress.init(path) catch return null;
-    var stream = address.connect(init.io) catch return null;
-    defer stream.close(init.io);
+    for (rects, 0..) |rect, index| {
+        const dx = @max(@max(rect.x - p.x, 0.0), p.x - rect.right());
+        const dy = @max(@max(rect.y - p.y, 0.0), p.y - rect.bottom());
+        const d = dx * dx + dy * dy;
+        if (d < best_d) {
+            best_d = d;
+            best = index;
+        }
+    }
 
-    var wbuf: [1024]u8 = undefined;
-    var writer = stream.writer(init.io, &wbuf);
-    writer.interface.writeAll(request) catch return null;
-    writer.interface.flush() catch return null;
-
-    var rbuf: [4096]u8 = undefined;
-    var reader = stream.reader(init.io, &rbuf);
-    const raw = reader.interface.allocRemaining(alloc, .unlimited) catch return null;
-    return std.json.parseFromSliceLeaky(std.json.Value, alloc, raw, .{}) catch null;
+    return best;
 }
 
-fn bottomCenter(r: Rect, window_w: f32, window_h: f32) Vec2 {
-    return .{
-        .x = r.x + (r.w - window_w) / 2.0,
-        .y = r.bottom() - window_h,
-    };
+pub fn currentIndex(rects: []const Rect) usize {
+    const index: usize = @intCast(raylib.getCurrentMonitor());
+    return @min(index, rects.len - 1);
 }
