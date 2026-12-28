@@ -61,6 +61,11 @@ pub fn applyInputMask(
         return;
     };
 
+    if (rects.items.len == 0) { // fully transparent frame
+        clearInputMask(window_w, window_h);
+        return;
+    }
+
     switch (builtin.os.tag) {
         .linux => {
             const c = &conn.?;
@@ -84,7 +89,20 @@ pub fn applyInputMask(
             };
         },
         .windows => {
-            // TODO
+            var wrects: std.ArrayList(win32.RECT) = .empty;
+            defer wrects.deinit(allocator);
+            for (rects.items) |r| {
+                wrects.append(allocator, .{
+                    .left = @intCast(r.left),
+                    .top = @intCast(r.top),
+                    .right = @intCast(r.right),
+                    .bottom = @intCast(r.bottom),
+                }) catch {
+                    clearInputMask(window_w, window_h);
+                    return;
+                };
+            }
+            win32.setInputRegion(raylib.getWindowHandle(), wrects.items);
         },
         else => {},
     }
@@ -111,7 +129,7 @@ fn clearInputMask(window_w: u32, window_h: u32) void {
             c.clearInputRegion(x11WindowId(), window_w, window_h);
         },
         .windows => {
-            // TODO
+            win32.clearInputRegion(raylib.getWindowHandle(), window_w, window_h);
         },
         else => {},
     }

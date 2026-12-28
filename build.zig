@@ -40,6 +40,7 @@ pub fn build(b: *std.Build) void {
     if (target.result.os.tag == .windows) {
         exe.subsystem = .windows;
         exe.root_module.linkSystemLibrary("user32", .{});
+        exe.root_module.linkSystemLibrary("gdi32", .{});
     }
     if (target.result.os.tag == .linux) {
         exe.root_module.linkSystemLibrary("X11", .{});
