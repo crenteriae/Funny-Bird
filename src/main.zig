@@ -1,11 +1,10 @@
 const std = @import("std");
-const Io = std.Io;
 
 const funny_bird = @import("funny_bird");
 const raylib = @import("raylib");
 const monitor = @import("monitor.zig");
-const cursor = @import("cursor.zig");
 const platform = @import("platform.zig");
+const input_mask = @import("input_mask.zig");
 
 const w = 96;
 const h = 96;
@@ -13,9 +12,8 @@ const name = "Funny Bird";
 const target_fps = 60.0;
 
 pub fn main(init: std.process.Init) !void {
-    platform.initWindow(w, h, name);
+    try platform.init(w, h, name);
     defer platform.deinit();
-    defer cursor.deinit();
 
     const sheet_bytes = @embedFile("assets/spritesheet_house finch.png");
     const image = try raylib.loadImageFromMemory(".png", sheet_bytes);
@@ -25,6 +23,14 @@ pub fn main(init: std.process.Init) !void {
     defer raylib.unloadTexture(sheet);
     raylib.setTextureFilter(sheet, .point);
 
+    var mask = try input_mask.SheetMask.init(init.gpa, image, .{
+        .frame_w = funny_bird.sheet.frame_size,
+        .frame_h = funny_bird.sheet.frame_size,
+        .columns = funny_bird.sheet.columns,
+        .rows = funny_bird.sheet.rows,
+    });
+    defer mask.deinit();
+    var mask_key: ?u64 = null; // see applyInputMaskOnChange
     const ts = std.Io.Clock.now(.awake, init.io);
     const seed: u64 = @intCast(std.Io.Timestamp.toMilliseconds(ts));
 
@@ -35,7 +41,7 @@ pub fn main(init: std.process.Init) !void {
     const window_rect = raylib.Rectangle.init(0, 0, w, h);
 
     while (!raylib.windowShouldClose()) {
-        tick(init, &last_time, &bird, world, sheet, window_rect);
+        tick(init, &last_time, &bird, world, sheet, window_rect, &mask, &mask_key);
     }
 }
 
@@ -46,6 +52,8 @@ fn tick(
     world: funny_bird.bird.World,
     sheet: raylib.Texture,
     destination_rect: raylib.Rectangle,
+    mask: *const input_mask.SheetMask,
+    mask_key: *?u64,
 ) void {
     const now = raylib.getTime();
     const dt: f32 = @floatCast(now - last_time.*);
@@ -56,8 +64,11 @@ fn tick(
     bird.update(input, world);
     raylib.setWindowPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
     const fr = funny_bird.sheet.frameRect(bird.anim.currentFrame());
+    const flip_x = bird.facing == .right;
     var src = raylib.Rectangle.init(fr.x, fr.y, fr.w, fr.h);
-    if (bird.facing == .right) src.width = -src.width;
+    if (flip_x) src.width = -src.width;
+
+    applyInputMaskOnChange(init, bird.anim.currentFrame(), flip_x, mask, mask_key);
 
     raylib.beginDrawing();
     raylib.clearBackground(raylib.Color.blank);
@@ -85,10 +96,33 @@ fn tick(
 
 fn buildInput(dt: f32) funny_bird.bird.Input {
     return .{
-        .mouse = cursor.globalMousePosition(),
+        .mouse = platform.globalMousePosition(),
         .mouse_down = raylib.isMouseButtonDown(.left),
         .mouse_pressed = raylib.isMouseButtonPressed(.left),
         .mouse_released = raylib.isMouseButtonReleased(.left),
         .dt = dt,
     };
+}
+
+fn applyInputMaskOnChange(
+    init: std.process.Init,
+    anim_frame: u32,
+    flip_x: bool,
+    mask: *const input_mask.SheetMask,
+    last_key: *?u64,
+) void {
+    // packs both the frame and the bool value into a 64 bit integer
+    // i just really didn't want to do another struct
+    const key = (@as(u64, anim_frame) << 1) | @intFromBool(flip_x);
+    if (last_key.* == key) return;
+
+    platform.applyInputMask(
+        init.gpa,
+        mask,
+        anim_frame,
+        flip_x,
+        w,
+        h,
+    );
+    last_key.* = key;
 }

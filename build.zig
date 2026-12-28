@@ -18,7 +18,7 @@ pub fn build(b: *std.Build) void {
     const raylib_artifact = raylib_dep.artifact("raylib");
 
     const mod = b.addModule("funny_bird", .{
-        .root_source_file = b.path("src/root.zig"),
+        .root_source_file = b.path("src/funny_bird/root.zig"),
         .target = target,
     });
 
@@ -43,6 +43,7 @@ pub fn build(b: *std.Build) void {
     }
     if (target.result.os.tag == .linux) {
         exe.root_module.linkSystemLibrary("X11", .{});
+        exe.root_module.linkSystemLibrary("Xext", .{});
     }
 
     b.installArtifact(exe);

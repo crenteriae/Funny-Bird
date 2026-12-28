@@ -1,15 +1,10 @@
+const types = @import("types.zig");
+
 pub const columns = 4;
 pub const rows = 4;
 pub const frame_size = 16;
 
-pub const FrameRect = struct {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-};
-
-pub fn frameRect(index: u32) FrameRect {
+pub fn frameRect(index: u32) types.Rect {
     const col = index % columns;
     const row = index / columns;
     return .{

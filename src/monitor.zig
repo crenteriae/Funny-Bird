@@ -40,7 +40,7 @@ pub const Monitor = struct {
     pub fn world(self: Monitor, window_w: f32, window_h: f32) World {
         return .{
             .bounds = self.bounds,
-            .ground_y = self.bounds.y + self.bounds.h - window_h,
+            .ground_y = self.bottom() - window_h,
             .window_w = window_w,
             .window_h = window_h,
         };
@@ -49,8 +49,12 @@ pub const Monitor = struct {
     pub fn bottomCenter(self: Monitor, window_w: f32, window_h: f32) Vec2 {
         return .{
             .x = self.bounds.x + (self.bounds.w - window_w) / 2.0,
-            .y = self.bounds.y + self.bounds.h - window_h,
+            .y = self.bottom() - window_h,
         };
+    }
+
+    fn bottom(self: Monitor) f32 {
+        return self.bounds.y + self.bounds.h;
     }
 
     // xwayland environments have no way to reliably determine what monitor their window is on
