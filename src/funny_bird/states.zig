@@ -84,10 +84,10 @@ fn dragged(s: Snapshot, input: Input, world: World) Result {
         }
         r.pos = next;
     } else if (input.mouse_released) {
-        if (!r.drag_moved) {
-            r.transition = .sitting;
-        } else if (s.pos.y < world.ground_y) {
+        if (s.pos.y < world.ground_y) {
             r.transition = .falling;
+        } else if (!r.drag_moved) {
+            r.transition = .sitting;
         } else {
             r.transition = .idle;
         }
