@@ -40,6 +40,7 @@ pub const Window = struct {
     width: u32,
     height: u32,
     state: WindowState,
+    scale: f32,
 
     pub fn init(config: Config) !Window {
         c.SDL_SetMainReady();
@@ -67,8 +68,10 @@ pub const Window = struct {
             .sdl_window = sdl_window,
             .width = config.width,
             .height = config.height,
+            .scale = 1.0,
             .state = WindowState{},
         };
+        w.scale = w.queryScale();
         switch (builtin.os.tag) {
             .windows => {
                 if (w.win32WindowHwnd()) |hwnd| {
@@ -112,6 +115,10 @@ pub const Window = struct {
         return self.nativePosition() orelse self.sdlPosition();
     }
 
+    pub fn displayScale(self: *const Window) f32 {
+        return self.scale;
+    }
+
     pub fn pollEvents(self: *Window) void {
         self.state.prev_mouse_state = self.state.mouse_state;
 
@@ -126,6 +133,16 @@ pub const Window = struct {
                         c.SDLK_ESCAPE => self.state.quit_requested = true,
                         else => {},
                     }
+                },
+                c.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED => {
+                    self.scale = self.queryScale();
+                },
+                c.SDL_EVENT_WINDOW_RESIZED => {
+                    var w: c_int = 0;
+                    var h: c_int = 0;
+                    _ = c.SDL_GetWindowSize(self.sdl_window, &w, &h);
+                    self.width = @intCast(w);
+                    self.height = @intCast(h);
                 },
                 else => {},
             }
@@ -280,6 +297,22 @@ pub const Window = struct {
         }
     }
 
+    /// Sets size in physical pixels
+    pub fn setSize(self: *Window, width: u32, height: u32) struct { w: u32, h: u32 } {
+        if (self.width != width or self.height != height) {
+            if (c.SDL_SetWindowSize(self.sdl_window, @intCast(width), @intCast(height))) {
+                _ = c.SDL_SyncWindow(self.sdl_window);
+                var w: c_int = 0;
+                var h: c_int = 0;
+                _ = c.SDL_GetWindowSize(self.sdl_window, &w, &h);
+                self.width = @intCast(w);
+                self.height = @intCast(h);
+                self.state.last_set_pos = null; // resize can move the window
+            }
+        }
+        return .{ .w = self.width, .h = self.height };
+    }
+
     fn x11WindowId(self: *const Window) c_ulong {
         if (builtin.os.tag != .linux) unreachable;
         const props = c.SDL_GetWindowProperties(self.sdl_window);
@@ -338,6 +371,14 @@ pub const Window = struct {
         var y: f32 = 0;
         _ = c.SDL_GetMouseState(&x, &y);
         return .{ .x = x, .y = y };
+    }
+
+    fn queryScale(self: *const Window) f32 {
+        const s = c.SDL_GetWindowDisplayScale(self.sdl_window);
+        if (s <= 0.0) return 1.0;
+        const d = c.SDL_GetWindowPixelDensity(self.sdl_window);
+        if (d <= 0.0) return 1.0;
+        return s / d;
     }
 };
 
