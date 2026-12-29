@@ -4,9 +4,9 @@
     .fingerprint = 0x8c3e6aeb637d0d21, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        .raylib_zig = .{
-            .url = "git+https://github.com/raylib-zig/raylib-zig?ref=devel#28bbe30112f605da918db00eff53a75ce1aa9180",
-            .hash = "raylib_zig-6.2.0-KE8RELGmBQDX1v1DqBN57pNxJ-b-MIa1S-M7NXT9Eplr",
+        .libpng = .{
+            .url = "git+https://github.com/allyourcodebase/libpng#a87c4b6284a826d53b0db5b52373edfdbce46639",
+            .hash = "libpng-1.6.59-oiaFGsEsAADwQMMXiwWp10QL70woSADzKeoPHHW_Bn85",
         },
     },
     .paths = .{

@@ -2,7 +2,7 @@
 
 House finch desktop pet for all your funny bird needs.
 
-Written in Zig with raylib bindings.
+Written in Zig with SDL3 and libpng.
 
 ## Run
 

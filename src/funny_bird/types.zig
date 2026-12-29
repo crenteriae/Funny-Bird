@@ -35,7 +35,8 @@ pub const Facing = enum {
 };
 
 pub const Input = struct {
-    mouse: Vec2,
+    mouse: Vec2, // cursor position relative to the native window
+    window_pos: Vec2, // current native window origin, which may lag the requested position
     mouse_down: bool,
     mouse_pressed: bool,
     mouse_released: bool,

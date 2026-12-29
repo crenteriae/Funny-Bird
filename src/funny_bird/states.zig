@@ -10,6 +10,12 @@ const Vec2 = t.Vec2;
 const State = t.State;
 
 pub fn run(s: Snapshot, input: Input, world: World, rng: std.Random) Result {
+    if (isHovering(s, input, world)) {
+        var r = passthrough(s);
+        r.pos.y = input.window_pos.y;
+        r.transition = .falling;
+        return r;
+    }
     return switch (s.state) {
         .idle => idle(s, input, rng),
         .walking => walking(s, input, world),
@@ -74,8 +80,8 @@ fn dragged(s: Snapshot, input: Input, world: World) Result {
     var r = passthrough(s);
     if (input.mouse_down) {
         const next = Vec2{
-            .x = input.mouse.x - s.drag_offset.x,
-            .y = input.mouse.y - s.drag_offset.y,
+            .x = input.window_pos.x + input.mouse.x - s.drag_offset.x,
+            .y = input.window_pos.y + input.mouse.y - s.drag_offset.y,
         };
         if (!r.drag_moved) {
             const dx = next.x - s.pos.x;
@@ -129,4 +135,15 @@ fn moveAndBounce(s: Snapshot, input: Input, world: World, bounce_speed: f32, nex
         r.transition = .falling;
     } else if (r.timer <= 0) r.transition = next_state;
     return r;
+}
+
+fn isHovering(s: Snapshot, input: Input, world: World) bool {
+    return switch (s.state) {
+        .idle, .walking, .flying, .sitting, .sleeping => {
+            const ground = world.groundFor(s.pos);
+            return s.pos.y >= ground - cfg.ground_tolerance and
+                input.window_pos.y < ground - cfg.hover_threshold;
+        },
+        .dragged, .falling => false,
+    };
 }

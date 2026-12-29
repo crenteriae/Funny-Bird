@@ -1,14 +1,7 @@
 const std = @import("std");
 
-pub const MousePosition = struct { x: i32, y: i32 };
+pub const Position = struct { x: i32, y: i32 };
 
-const XEvent = extern union {
-    type: c_int,
-    pad: [24]c_long,
-};
-
-const StructureNotifyMask: c_long = 1 << 17;
-const ConfigureNotify = 22;
 pub const XRectangle = extern struct {
     x: c_short,
     y: c_short,
@@ -41,9 +34,6 @@ extern fn XQueryPointer(
 extern fn XSelectInput(display: *anyopaque, w: c_ulong, event_mask: c_long) c_int;
 extern fn XMoveWindow(display: *anyopaque, w: c_ulong, x: c_int, y: c_int) c_int;
 extern fn XSync(display: *anyopaque, discard: c_int) c_int;
-extern fn XConnectionNumber(display: *anyopaque) c_int;
-extern fn XPending(display: *anyopaque) c_int;
-extern fn XNextEvent(display: *anyopaque, event_return: *XEvent) c_int;
 extern fn XTranslateCoordinates(
     display: *anyopaque,
     src_w: c_ulong,
@@ -82,8 +72,7 @@ pub const Connection = struct {
         };
     }
 
-    pub fn globalMousePosition(self: *const Connection) MousePosition {
-        const root = XDefaultRootWindow(self.display);
+    pub fn windowMousePosition(self: *const Connection, window: c_ulong) Position {
         var root_ret: c_ulong = 0;
         var child_ret: c_ulong = 0;
         var root_x: c_int = 0;
@@ -93,7 +82,7 @@ pub const Connection = struct {
         var mask: c_uint = 0;
         _ = XQueryPointer(
             self.display,
-            root,
+            window,
             &root_ret,
             &child_ret,
             &root_x,
@@ -103,7 +92,7 @@ pub const Connection = struct {
             &mask,
         );
 
-        return .{ .x = root_x, .y = root_y };
+        return .{ .x = win_x, .y = win_y };
     }
 
     pub fn moveWindow(self: *const Connection, window: c_ulong, x: i32, y: i32) void {
@@ -111,42 +100,7 @@ pub const Connection = struct {
         _ = XSync(self.display, 0);
     }
 
-    /// Selects (subscribes) the X11 connection to structure events.
-    /// This is in order to receive the configure notify event later on, as there
-    /// is no specific subscription for it.
-    pub fn selectStructureNotify(self: *const Connection, window: c_ulong) void {
-        _ = XSelectInput(self.display, window, StructureNotifyMask);
-        _ = XSync(self.display, 0);
-    }
-
-    pub fn waitForConfigureNotify(self: *const Connection, process_init: std.process.Init, timeout_ms: i64) bool {
-        const start_ms = std.Io.Clock.now(.awake, process_init.io).toMilliseconds();
-        const file_descriptor = XConnectionNumber(self.display);
-
-        while (true) {
-            while (XPending(self.display) > 0) {
-                var event: XEvent = undefined;
-                _ = XNextEvent(self.display, &event);
-                if (event.type == ConfigureNotify) return true;
-            }
-
-            const now_ms = std.Io.Clock.now(.awake, process_init.io).toMilliseconds();
-            const remaining_ms = timeout_ms - (now_ms - start_ms);
-            if (remaining_ms <= 0) return false;
-
-            // poll for new events on the X11 connection
-            var file_descs = [_]std.posix.pollfd{.{
-                .fd = file_descriptor,
-                .events = std.posix.POLL.IN,
-                .revents = 0,
-            }};
-            const timeout: i32 = @intCast(@min(remaining_ms, @as(i64, std.math.maxInt(i32))));
-            const ready = std.posix.poll(&file_descs, timeout) catch return false;
-            if (ready == 0) return false;
-        }
-    }
-
-    pub fn windowRootPosition(self: *const Connection, window: c_ulong) ?MousePosition {
+    pub fn windowRootPosition(self: *const Connection, window: c_ulong) ?Position {
         const root = XDefaultRootWindow(self.display);
         var x: c_int = 0;
         var y: c_int = 0;

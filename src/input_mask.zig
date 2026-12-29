@@ -1,14 +1,10 @@
 const std = @import("std");
-const raylib = @import("raylib");
+const backend = @import("backend/root.zig");
+const graphics = @import("graphics.zig");
 
 const assert = std.debug.assert;
 
-pub const Rect = struct {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
-};
+pub const Rect = graphics.InputRect;
 
 pub const Layout = struct {
     frame_w: u32,
@@ -28,33 +24,26 @@ pub const SheetMask = struct {
 
     pub fn init(
         allocator: std.mem.Allocator,
-        image: raylib.Image,
+        image: backend.Image,
         layout: Layout,
     ) !SheetMask {
         assert(layout.frame_w > 0 and layout.frame_h > 0);
         assert(layout.columns > 0 and layout.rows > 0);
+        assert(image.pixels.len == @as(usize, image.width) * @as(usize, image.height) * 4);
 
         if (image.width < layout.columns * layout.frame_w or
             image.height < layout.rows * layout.frame_h)
         {
             return error.InvalidSheetDimensions;
         }
-        // pixel data retrieval not supported for compressed image formats
-        // https://github.com/raysan5/raylib/blob/1c13640a68b27d78cf215235d8da779eea9d6715/src/rtextures.c#L3073
-        if (@backingInt(image.format) >= @backingInt(raylib.PixelFormat.compressed_dxt1_rgb)) {
-            return error.UnsupportedImageFormat;
-        }
-
-        const pixels = try raylib.loadImageColors(image);
-        defer raylib.unloadImageColors(pixels);
 
         const w: usize = @intCast(image.width);
         const h: usize = @intCast(image.height);
         const pixel_count = w * h;
 
         var alpha = try std.bit_set.Dynamic.initEmpty(allocator, pixel_count);
-        for (pixels, 0..) |pixel, index| {
-            if (pixel.a != 0) alpha.set(index);
+        for (0..pixel_count) |index| {
+            if (image.pixels[index * 4 + 3] != 0) alpha.set(index);
         }
 
         return .{

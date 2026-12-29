@@ -44,6 +44,8 @@ pub const MONITOR_DEFAULTTONEAREST: u32 = 2;
 
 extern fn GetWindowLongPtrW(hwnd: *anyopaque, nIndex: c_int) isize;
 extern fn GetCursorPos(lpPoint: *POINT) c_int;
+extern fn ScreenToClient(hWnd: *anyopaque, lpPoint: *POINT) c_int;
+extern fn GetWindowRect(hWnd: *anyopaque, lpRect: *RECT) c_int;
 extern fn SetWindowLongPtrW(hwnd: *anyopaque, nIndex: c_int, dwNewLong: isize) isize;
 extern fn SetWindowPos(
     hwnd: *anyopaque,
@@ -102,11 +104,19 @@ pub fn workAreaForPoint(x: f32, y: f32) ?RECT {
     return mi.rcWork;
 }
 
-pub fn getCursorPos() POINT {
+pub fn windowMousePosition(hwnd: *anyopaque) POINT {
     if (builtin.os.tag != .windows) return .{ .x = 0, .y = 0 };
     var p: POINT = .{ .x = 0, .y = 0 };
     _ = GetCursorPos(&p);
+    _ = ScreenToClient(hwnd, &p);
     return p;
+}
+
+pub fn windowPosition(hwnd: *anyopaque) ?POINT {
+    if (builtin.os.tag != .windows) return null;
+    var rect: RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+    if (GetWindowRect(hwnd, &rect) == 0) return null;
+    return .{ .x = rect.left, .y = rect.top };
 }
 
 pub fn setInputRegion(hwnd: *anyopaque, rects: []const RECT) void {

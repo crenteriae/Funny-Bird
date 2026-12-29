@@ -1,9 +1,9 @@
 const std = @import("std");
 
 const funny_bird = @import("funny_bird");
-const raylib = @import("raylib");
+const backend = @import("backend/root.zig");
+const graphics = @import("graphics.zig");
 const monitor = @import("monitor.zig");
-const platform = @import("platform.zig");
 const input_mask = @import("input_mask.zig");
 
 const w = 96;
@@ -12,16 +12,24 @@ const name = "Funny Bird";
 const target_fps = 60.0;
 
 pub fn main(init: std.process.Init) !void {
-    try platform.init(init, w, h, name);
-    defer platform.deinit();
+    var window = try backend.Window.init(.{
+        .width = w,
+        .height = h,
+        .title = name,
+        .identifier = name,
+        .app_version = "0.0.0",
+    });
+    defer window.deinit();
+
+    var renderer = try backend.Renderer.init(&window);
+    defer renderer.deinit();
 
     const sheet_bytes = @embedFile("assets/spritesheet_house finch.png");
-    const image = try raylib.loadImageFromMemory(".png", sheet_bytes);
-    defer raylib.unloadImage(image);
+    var image = try backend.decodePng(init.gpa, sheet_bytes);
+    defer image.deinit(init.gpa);
 
-    const sheet = try raylib.loadTextureFromImage(image);
-    defer raylib.unloadTexture(sheet);
-    raylib.setTextureFilter(sheet, .point);
+    var sheet = try renderer.createTexture(&image);
+    defer renderer.destroyTexture(&sheet);
 
     var mask = try input_mask.SheetMask.init(init.gpa, image, .{
         .frame_w = funny_bird.sheet.frame_size,
@@ -32,7 +40,7 @@ pub fn main(init: std.process.Init) !void {
     defer mask.deinit();
     var mask_key: ?u64 = null; // see applyInputMaskOnChange
 
-    const monitors = try monitor.init(init.gpa, init);
+    const monitors = try monitor.list(init.gpa, &window);
     defer init.gpa.free(monitors);
 
     const world = funny_bird.bird.World{
@@ -43,58 +51,50 @@ pub fn main(init: std.process.Init) !void {
 
     const ts = std.Io.Clock.now(.awake, init.io);
     const randSeed: u64 = @intCast(std.Io.Timestamp.toMilliseconds(ts));
-    var bird = funny_bird.bird.Bird.init(world, monitor.currentIndex(monitors), randSeed);
-    raylib.setWindowPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
-    var last_time = raylib.getTime();
-    const window_rect = raylib.Rectangle.init(0, 0, w, h);
+    var bird = funny_bird.bird.Bird.init(world, monitor.currentIndex(&window, monitors), randSeed);
+    window.setPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
+    var last_time = monotonicSeconds(init);
+    const window_rect: graphics.Rectangle = .{ .x = 0, .y = 0, .width = w, .height = h };
 
-    while (!raylib.windowShouldClose()) {
-        tick(init, &last_time, &bird, world, sheet, window_rect, &mask, &mask_key);
+    while (!window.shouldClose()) {
+        tick(init, &last_time, &window, &renderer, &bird, world, sheet, window_rect, &mask, &mask_key);
     }
 }
 
 fn tick(
     init: std.process.Init,
     last_time: *f64,
+    window: *backend.Window,
+    renderer: *backend.Renderer,
     bird: *funny_bird.bird.Bird,
     world: funny_bird.bird.World,
-    sheet: raylib.Texture,
-    destination_rect: raylib.Rectangle,
+    sheet: backend.Texture,
+    destination_rect: graphics.Rectangle,
     mask: *const input_mask.SheetMask,
     mask_key: *?u64,
 ) void {
-    const now = raylib.getTime();
+    const now = monotonicSeconds(init);
     const dt: f32 = @floatCast(now - last_time.*);
     last_time.* = now;
 
-    const input = buildInput(dt);
+    window.pollEvents();
+    if (window.shouldClose()) return;
+
+    const input = buildInput(window, dt);
 
     bird.update(input, world);
-    raylib.setWindowPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
+    window.setPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
     const fr = funny_bird.sheet.frameRect(bird.anim.currentFrame());
     const flip_x = bird.facing == .right;
-    var src = raylib.Rectangle.init(fr.x, fr.y, fr.w, fr.h);
-    if (flip_x) src.width = -src.width;
+    const src: graphics.Rectangle = .{ .x = fr.x, .y = fr.y, .width = fr.w, .height = fr.h };
 
-    applyInputMaskOnChange(init, bird.anim.currentFrame(), flip_x, mask, mask_key);
+    applyInputMaskOnChange(init, window, bird.anim.currentFrame(), flip_x, mask, mask_key);
 
-    raylib.beginDrawing();
-    raylib.clearBackground(raylib.Color.blank);
-    raylib.drawTexturePro(
-        sheet,
-        src,
-        destination_rect,
-        raylib.Vector2.zero(),
-        0,
-        raylib.Color.white,
-    );
-    raylib.endDrawing();
+    renderer.clear(graphics.Color.blank);
+    renderer.drawSprite(sheet, src, destination_rect, flip_x);
+    renderer.endFrame();
 
-    // custom frame control
-    raylib.swapScreenBuffer();
-    raylib.pollInputEvents();
-
-    const elapsed = raylib.getTime() - now;
+    const elapsed = monotonicSeconds(init) - now;
     const target = 1.0 / target_fps;
     if (elapsed < target) {
         const sleep_ns: u64 = @intFromFloat((target - elapsed) * std.time.ns_per_s);
@@ -102,18 +102,26 @@ fn tick(
     }
 }
 
-fn buildInput(dt: f32) funny_bird.bird.Input {
+fn monotonicSeconds(init: std.process.Init) f64 {
+    const ns = std.Io.Clock.now(.awake, init.io).toNanoseconds();
+    return @as(f64, @floatFromInt(ns)) / std.time.ns_per_s;
+}
+
+fn buildInput(window: *const backend.Window, dt: f32) funny_bird.bird.Input {
+    const mouse = window.mouse();
     return .{
-        .mouse = platform.globalMousePosition(),
-        .mouse_down = raylib.isMouseButtonDown(.left),
-        .mouse_pressed = raylib.isMouseButtonPressed(.left),
-        .mouse_released = raylib.isMouseButtonReleased(.left),
+        .mouse = .{ .x = mouse.cursor.x, .y = mouse.cursor.y },
+        .window_pos = .{ .x = mouse.window_position.x, .y = mouse.window_position.y },
+        .mouse_down = mouse.down,
+        .mouse_pressed = mouse.pressed,
+        .mouse_released = mouse.released,
         .dt = dt,
     };
 }
 
 fn applyInputMaskOnChange(
     init: std.process.Init,
+    window: *backend.Window,
     anim_frame: u32,
     flip_x: bool,
     mask: *const input_mask.SheetMask,
@@ -124,13 +132,18 @@ fn applyInputMaskOnChange(
     const key = (@as(u64, anim_frame) << 1) | @intFromBool(flip_x);
     if (last_key.* == key) return;
 
-    platform.applyInputMask(
-        init.gpa,
-        mask,
-        anim_frame,
-        flip_x,
-        w,
-        h,
-    );
+    var rects: std.ArrayList(input_mask.Rect) = .empty;
+    defer rects.deinit(init.gpa);
+    mask.appendFrameRects(init.gpa, &rects, anim_frame, flip_x, w, h) catch {
+        window.clearInputRegion();
+        last_key.* = key;
+        return;
+    };
+
+    if (rects.items.len == 0) { // fully transparent frame
+        window.clearInputRegion();
+    } else {
+        window.setInputRegion(init.gpa, rects.items);
+    }
     last_key.* = key;
 }
