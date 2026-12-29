@@ -1,10 +1,9 @@
 const std = @import("std");
 const backend = @import("backend/root.zig");
-const graphics = @import("graphics.zig");
 
 const assert = std.debug.assert;
 
-pub const Rect = graphics.InputRect;
+pub const Rect = backend.graphics.InputRect;
 
 pub const Layout = struct {
     frame_w: u32,

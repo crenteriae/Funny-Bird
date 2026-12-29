@@ -2,87 +2,63 @@ const std = @import("std");
 
 const funny_bird = @import("funny_bird");
 const backend = @import("backend/root.zig");
-const graphics = @import("graphics.zig");
-const monitor = @import("monitor.zig");
-const input_mask = @import("input_mask.zig");
 const app = @import("app.zig");
 const utils = @import("utils.zig");
 
 const base_w = 96;
 const base_h = 96;
 const name = "Funny Bird";
-const target_fps = 60.0;
 
 pub fn main(init: std.process.Init) !void {
-    var window = try backend.Window.init(.{
-        .width = base_w,
-        .height = base_h,
-        .title = name,
-        .identifier = name,
-        .app_version = "0.0.0",
-    });
-    defer window.deinit();
-
-    const iniitial_win_size = utils.scaledSize(window.displayScale(), funny_bird.sheet.frame_size);
-    _ = window.setSize(iniitial_win_size.w, iniitial_win_size.h);
-
-    var renderer = try backend.Renderer.init(&window);
-    defer renderer.deinit();
-
     const sheet_bytes = @embedFile("assets/spritesheet_house finch.png");
-    var image = try backend.decodePng(init.gpa, sheet_bytes);
-    defer image.deinit(init.gpa);
+    var b = try backend.create(
+        init.gpa,
+        init,
+        sheet_bytes,
+        base_w,
+        base_h,
+        name,
+        funny_bird.sheet.frame_size,
+        funny_bird.sheet.columns,
+        funny_bird.sheet.rows,
+    );
+    defer b.deinit();
 
-    var sheet = try renderer.createTexture(&image);
-    defer renderer.destroyTexture(&sheet);
-
-    var mask = try input_mask.SheetMask.init(init.gpa, image, .{
-        .frame_w = funny_bird.sheet.frame_size,
-        .frame_h = funny_bird.sheet.frame_size,
-        .columns = funny_bird.sheet.columns,
-        .rows = funny_bird.sheet.rows,
-    });
-    defer mask.deinit();
-    const mask_key: ?u64 = null; // see applyInputMaskOnChange
-
-    const monitors = try monitor.list(init.gpa, &window);
+    const backend_monitors = b.monitorRects();
+    const monitors = try init.gpa.alloc(funny_bird.bird.Rect, backend_monitors.len);
     defer init.gpa.free(monitors);
-
+    for (backend_monitors, 0..) |m, i| {
+        monitors[i] = .{ .x = m.x, .y = m.y, .w = m.w, .h = m.h };
+    }
     const world = funny_bird.bird.World{
         .monitors = monitors,
-        .window_w = @floatFromInt(window.width),
-        .window_h = @floatFromInt(window.height),
+        .window_w = @floatFromInt(b.windowWidth()),
+        .window_h = @floatFromInt(b.windowHeight()),
     };
 
     const ts = std.Io.Clock.now(.awake, init.io);
     const randSeed: u64 = @intCast(std.Io.Timestamp.toMilliseconds(ts));
-    const bird = funny_bird.bird.Bird.init(world, monitor.currentIndex(&window, monitors), randSeed);
-    window.setPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
+    const bird = funny_bird.bird.Bird.init(world, b.initialMonitor(), randSeed);
+    b.setWindowPosition(@intFromFloat(bird.pos.x), @intFromFloat(bird.pos.y));
     const last_time = utils.monotonicSeconds(init);
-    const window_rect: graphics.Rectangle = .{
+    const window_rect: backend.graphics.Rectangle = .{
         .x = 0,
         .y = 0,
-        .width = @floatFromInt(window.width),
-        .height = @floatFromInt(window.height),
+        .w = @floatFromInt(b.windowWidth()),
+        .h = @floatFromInt(b.windowHeight()),
     };
 
-    const applied_scale = window.displayScale();
     var ctx = app.App{
-        .window = &window,
-        .mask = &mask,
-        .renderer = &renderer,
+        .backend = &b,
         .init = init,
         .last_time = last_time,
         .bird = bird,
         .world = world,
-        .sheet = sheet,
         .destination_rect = window_rect,
-        .mask_key = mask_key,
-        .applied_scale = applied_scale,
-        .target_fps = target_fps,
+        .applied_scale = b.displayScale(),
     };
 
-    while (!window.shouldClose()) {
+    while (!b.shouldClose()) {
         ctx.tick();
     }
 }

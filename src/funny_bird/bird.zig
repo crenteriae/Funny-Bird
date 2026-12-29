@@ -101,7 +101,7 @@ pub const Bird = struct {
     }
 
     fn beginDrag(self: *Bird, mouse: Vec2) void {
-        self.drag_offset = mouse;
+        self.drag_offset = .{ .x = mouse.x - self.pos.x, .y = mouse.y - self.pos.y };
         self.drag_moved = false;
         self.enter(.dragged);
     }

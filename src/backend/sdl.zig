@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const c = @import("c");
 const x11 = @import("../os/x11.zig");
 const win32 = @import("../os/win32.zig");
-const graphics = @import("../graphics.zig");
+const graphics = @import("graphics.zig");
 const img = @import("image.zig");
 const Image = img.Image;
 
@@ -185,7 +185,7 @@ pub const Window = struct {
         defer if (displays != null) c.SDL_free(displays);
 
         if (displays == null or index >= @as(usize, @intCast(count))) {
-            return .{ .x = 0, .y = 0, .width = 0, .height = 0 };
+            return .{ .x = 0, .y = 0, .w = 0, .h = 0 };
         }
 
         const display_id = displays[index];
@@ -197,8 +197,8 @@ pub const Window = struct {
                 return .{
                     .x = @floatFromInt(wa.left),
                     .y = @floatFromInt(wa.top),
-                    .width = @floatFromInt(wa.right - wa.left),
-                    .height = @floatFromInt(wa.bottom - wa.top),
+                    .w = @floatFromInt(wa.right - wa.left),
+                    .h = @floatFromInt(wa.bottom - wa.top),
                 };
             }
         }
@@ -206,8 +206,8 @@ pub const Window = struct {
         return .{
             .x = @floatFromInt(rect.x),
             .y = @floatFromInt(rect.y),
-            .width = @floatFromInt(rect.w),
-            .height = @floatFromInt(rect.h),
+            .w = @floatFromInt(rect.w),
+            .h = @floatFromInt(rect.h),
         };
     }
 
@@ -445,14 +445,14 @@ pub const Renderer = struct {
         var source = c.SDL_FRect{
             .x = src.x,
             .y = src.y,
-            .w = src.width,
-            .h = src.height,
+            .w = src.w,
+            .h = src.h,
         };
         const dest = c.SDL_FRect{
             .x = dst.x,
             .y = dst.y,
-            .w = dst.width,
-            .h = dst.height,
+            .w = dst.w,
+            .h = dst.h,
         };
 
         const flip: c.SDL_FlipMode = if (flip_x) c.SDL_FLIP_HORIZONTAL else c.SDL_FLIP_NONE;

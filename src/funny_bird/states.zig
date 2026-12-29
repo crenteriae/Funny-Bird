@@ -80,8 +80,8 @@ fn dragged(s: Snapshot, input: Input, world: World) Result {
     var r = passthrough(s);
     if (input.mouse_down) {
         const next = Vec2{
-            .x = input.window_pos.x + input.mouse.x - s.drag_offset.x,
-            .y = input.window_pos.y + input.mouse.y - s.drag_offset.y,
+            .x = input.mouse.x - s.drag_offset.x,
+            .y = input.mouse.y - s.drag_offset.y,
         };
         if (!r.drag_moved) {
             const dx = next.x - s.pos.x;
